@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>提醒</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+    body.marquee #marquee { display: block; opacity: 1; transition: opacity .22s ease-out; }
+    body.marquee #marquee.fading { opacity: 0; transition: opacity .26s ease-out; }
+    #marquee { position: fixed; inset: 0; pointer-events: none; display: none; opacity: 0; }
+
+    /* ---------- 落雪区：屏幕顶部 0~110px，雪花飘落、渐行渐淡（v1.8.8 用户定稿：
+       去积雪——不做雪冠不做落点，雪"渐渐消失那种落下"；不整屏，只顶部一隅） ---------- */
+    .snowfall { position: absolute; inset: 0 0 auto 0; height: 110px; overflow: hidden; }
+    .flake { position: absolute; top: -14px; left: var(--x); animation: fall var(--d) linear infinite; animation-delay: var(--dl); will-change: transform, opacity; }
+    .flake i { display: block; width: var(--sz); height: var(--sz); border-radius: 50%; background: #f7fafd; opacity: var(--o); box-shadow: 0 0 4px rgba(247,250,253,.5); animation: sway var(--sd) ease-in-out infinite alternate; }
+    @keyframes fall { 0% { transform: translateY(0); opacity: 0; } 12% { opacity: 1; } 55% { opacity: var(--o); } 100% { transform: translateY(var(--fy)); opacity: 0; } }
+    @keyframes sway { from { transform: translateX(calc(var(--sw) * -1)); } to { transform: translateX(var(--sw)); } }
+
+    /* ---------- 提示文字：无底条直接浮于屏幕顶部（v1.9.2 用户定稿"去掉深色底条"），
+       多层暗描边保证任何桌面背景下可读；雪花从文字后方飘过 ---------- */
+    .shelf { position: absolute; top: 14px; left: 0; right: 0; height: 30px;
+      display: flex; align-items: center; justify-content: center; gap: 9px; }
+    .badge .pulse { width: 7px; height: 7px; border-radius: 50%; background: #ffb340; box-shadow: 0 0 6px rgba(255,179,64,.85); }
+    .badge .text { color: #f7fafd; font-size: 14px; font-weight: 700; letter-spacing: .04em; white-space: nowrap;
+      text-shadow: 0 0 3px rgba(10,14,24,.95), 0 0 9px rgba(10,14,24,.85), 0 1px 3px rgba(10,14,24,.9), 0 0 2px rgba(10,14,24,1); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .snowfall { display: none; } /* 雪花动画退场：只剩信息栏 */
+    }
+  </style>
+</head>
+<body class="marquee">
+  <div id="marquee" aria-hidden="true">
+    <div class="snowfall" id="snowfall"></div>
+    <div class="shelf">
+      <div class="badge"><span class="pulse"></span><span class="text" id="reason"></span></div>
+    </div>
+  </div>
+  <script>
+    // 落雪提醒页（v1.8.8：去积雪雪冠——用户令"就雪落下来渐渐消失那种"；彩虹瀑布/毛玻璃均已下线）
+    const { ipcRenderer } = require('electron');
+    const REASONS = {
+      peeper: '有人正在朝向你的屏幕',
+      camera: '摄像头不可用 · 正在自动重连',
+      preview: '预览中 · 落雪提醒效果',
+    };
+    // 雪花：外层 fall（translateY+opacity 渐隐）内层 sway（translateX），两组 transform 各自独立元素=合成器友好；
+    // 负 delay 预铺雪场；信息栏（DOM 在后）盖住 0~44px 段，雪花从栏后飘出、越落越淡。
+    (function makeSnow() {
+      const box = document.getElementById('snowfall');
+      if (!box) return;
+      const N = 44, rand = (a, b) => a + Math.random() * (b - a);
+      for (let i = 0; i < N; i++) {
+        const f = document.createElement('span');
+        f.className = 'flake';
+        f.style.cssText = '--x:' + rand(0, 100).toFixed(2) + '%; --sz:' + rand(2, 5).toFixed(1) + 'px; --o:'
+          + rand(.35, .95).toFixed(2) + '; --d:' + rand(3, 5.5).toFixed(2) + 's; --dl:' + (-rand(0, 5.5)).toFixed(2)
+          + 's; --fy:' + rand(55, 100).toFixed(0) + 'px; --sd:' + rand(2.2, 4.2).toFixed(2) + 's; --sw:' + rand(8, 18).toFixed(1) + 'px;';
+        f.innerHTML = '<i></i>';
+        box.appendChild(f);
+      }
+    })();
+    ipcRenderer.on('shield-reason', (_e, r) => {
+      const el = document.getElementById('reason');
+      if (el) el.textContent = REASONS[r] || REASONS.peeper;
+    });
+    ipcRenderer.on('shield-fade', (_e, fading) => {
+      const m = document.getElementById('marquee');
+      if (m) m.classList.toggle('fading', !!fading);
+    });
+  </script>
+</body>
+</html>
