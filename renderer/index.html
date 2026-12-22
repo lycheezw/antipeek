@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>防窥卫士</title>
+  <link rel="stylesheet" href="ui.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 读屏播报专用：只在状态跃迁时写入（状态药丸每秒倒计时，不能直接挂 aria-live） -->
+    <div id="sr-status" class="sr-only" aria-live="polite"></div>
+    <!-- 全屏预览：画面铺满整个窗口 -->
+    <div id="cam-box">
+      <video id="cam" autoplay muted playsinline></video>
+      <div id="cam-off" class="cam-off"><span class="hint-chip" id="cam-off-text">摄像头未开启</span></div>
+      <div id="cam-hidden" class="cam-hidden"><span class="hint-chip">摄像头画面已隐藏（保护照常工作 · 右上角可打开「显示画面」）</span></div>
+
+      <!-- 悬浮 HUD：顶部条（可拖拽窗口）+ 底部状态 -->
+      <div id="hud-top">
+        <div class="logo-dot"></div>
+        <div class="title">防窥卫士</div>
+        <div id="status-pill" class="pill off">未开启</div>
+        <button id="btn-cam-preview" class="hud-btn" title="显示 / 隐藏实时画面（保护照常工作）">隐藏画面</button>
+        <button id="btn-toggle" class="hud-btn primary" title="停止 / 开启保护">停止保护</button>
+        <button id="btn-settings" class="hud-btn" title="展开 / 收起设置">设置</button>
+      </div>
+      <div id="hud-bottom">
+        <div id="hud-left">
+          <div id="meta-cam" class="meta-pill">摄像头：待命</div>
+        </div>
+        <div id="meta-faces" class="meta-pill">画面 —</div>
+      </div>
+    </div>
+
+    <!-- 设置面板：像书页一样从右侧翻出。默认打开。三栏排布——所有设置一屏可见，不用滚动 -->
+    <aside id="settings-panel" class="open">
+      <div class="panel-head">
+        <div class="panel-title">设置</div>
+      </div>
+      <div class="panel-grid">
+        <div class="cols">
+          <div class="col">
+
+            <section class="group">
+              <div class="group-head">
+                <div class="group-label">提醒</div>
+                <button id="btn-style-preview" class="mini-btn" title="显示落雪提醒，再点一次收起">预览效果</button>
+              </div>
+              <div class="group-box">
+              <label class="switch-row">
+                <span class="row-text"><span class="row-title">触发雪帘提醒</span><span class="row-sub">触发瞬间上半屏落雪成帘，再收回顶部落雪</span></span>
+                <input id="sw-snow-burst" type="checkbox" checked /><i class="sw"></i>
+              </label>
+              <label class="switch-row">
+                <span class="row-text"><span class="row-title">雪势随注视增强</span><span class="row-sub">盯得越久，雪越大</span></span>
+                <input id="sw-snow-intensify" type="checkbox" checked /><i class="sw"></i>
+              </label>
+              <div class="grow">
+                <span class="row-text"><span class="row-title">提醒文字</span></span>
+                <input id="inp-alert-text" class="text-input" type="text" maxlength="50" placeholder="默认：有人正在朝向你的屏幕" aria-label="自定义提醒文字" />
+              </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <div class="group-head"><div class="group-label">保护</div></div>
+              <div class="group-box">
+              <div class="grow">
+                <span class="row-text"><span class="row-title">保护界面</span><span class="row-sub" id="protect-sub">未开启保护 · 打开保护界面</span></span>
+                <button id="btn-open-protect" class="mini-btn" title="打开保护界面（实时画面 · 开启/停止保护）">进入 →</button>
+              </div>
+              <label class="switch-row">
+                <span class="row-text"><span class="row-title">断流时保持遮挡</span><span class="row-sub">摄像头被拔出或切断时，宁可错杀</span></span>
+                <input id="sw-camfail" type="checkbox" checked /><i class="sw"></i>
+              </label>
+              <label class="switch-row">
+                <span class="row-text"><span class="row-title">开机自启</span><span class="row-sub">登录后自动启动，后台默认开启保护</span></span>
+                <input id="sw-autostart" type="checkbox" /><i class="sw"></i>
+              </label>
+              </div>
+            </section>
+
+            <section class="group">
+              <div class="group-head"><div class="group-label">通用</div></div>
+              <div class="group-box">
+              <label class="switch-row">
+                <span class="row-text"><span class="row-title">自动检查更新</span><span class="row-sub">唯一联网行为，关闭后完全离线</span></span>
+                <input id="sw-updatecheck" type="checkbox" checked /><i class="sw"></i>
+              </label>
+              <div class="grow">
+                <span class="row-text"><span class="row-title">检查更新</span></span>
+                <a id="link-site" class="site-link" href="https://atomgit.com/lycheexs/antipeek/releases">atomgit.com/lycheexs/antipeek</a>
+                <button id="btn-checkupdate" class="mini-btn" title="立即检查是否有新版本">立即检查</button>
+              </div>
+              <div id="update-banner" class="update-banner" hidden>
+                <div class="update-line" id="update-head"></div>
+                <pre id="update-notes" class="update-notes"></pre>
+                <button id="btn-godownload" class="mini-btn go">去下载新版本</button>
+              </div>
+              </div>
+            </section>
+          </div>
+
+          <div class="col">
+            <section class="group">
+              <div class="group-head"><div class="group-label">外观</div></div>
+              <div class="group-box">
+              <div class="grow">
+                <span class="row-text"><span class="row-title">雪色主题</span><span class="row-sub" id="theme-hint"></span></span>
+                <div class="seg seg-sm" id="seg-theme">
+                  <button data-v="auto" class="active">按天气</button>
+                  <button data-v="white">白</button>
+                  <button data-v="gold">金</button>
+                  <button data-v="pink">粉</button>
+                  <button data-v="blue">蓝</button>
+                </div>
+              </div>
+              <div class="grow">
+                <span class="row-text"><span class="row-title">城市</span><span class="row-sub" id="weather-status">填城市后自动获取今日天气</span></span>
+                <input id="inp-weather-city" class="text-input" type="text" maxlength="20" placeholder="如 西安" aria-label="天气城市" />
+                <button id="btn-weather-refresh" class="mini-btn" title="重新获取今日天气">刷新</button>
+              </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <div class="group-head"><div class="group-label">检测</div></div>
+              <div class="group-box">
+              <div class="grow">
+                <span class="row-text"><span class="row-title">灵敏度</span><span class="row-sub" id="threshold-hint"></span></span>
+                <div class="seg seg-sm" id="seg-threshold">
+                  <button data-v="0.6">稳健</button>
+                  <button data-v="0.45" class="active">标准</button>
+                  <button data-v="0.3">极灵敏</button>
+                </div>
+              </div>
+              <div class="grow">
+                <span class="row-text"><span class="row-title">移开后恢复延迟</span><span class="row-sub">最后见到陌生人后再保持这么久，防遮挡闪烁</span></span>
+                <div class="slider-cell">
+                  <div id="restore-val" class="val">3.0 秒</div>
+                  <input id="restore" type="range" min="5" max="30" step="1" value="30" aria-label="移开后恢复延迟（取值 5 到 30，等于秒数乘十）" />
+                  <button id="restore-default" class="mini-btn" title="恢复默认 3 秒">默认</button>
+                </div>
+              </div>
+              </div>
+            </section>
+
+            <section class="group">
+              <div class="group-head"><div class="group-label">离开与时段</div></div>
+              <div class="group-box">
+              <label class="switch-row">
+                <span class="row-text"><span class="row-title">离开自动锁屏</span><span class="row-sub">离开工位（无脸+无动静）超过等待时长才锁</span></span>
+                <input id="sw-leavelock" type="checkbox" /><i class="sw"></i>
+              </label>
+              <div class="grow">
+                <span class="row-text"><span class="row-title">等待</span></span>
+                <div class="popup" id="leavelock-min-popup">
+                  <button type="button" id="leavelock-min" class="popup-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="离开自动锁屏等待时长">
+                    <span class="popup-label">5 分钟</span>
+                    <svg class="popup-chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.5L5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </button>
+                  <div class="popup-menu" role="listbox" aria-label="离开自动锁屏等待时长" hidden>
+                    <button type="button" role="option" data-v="0.0833">5 秒</button>
+                    <button type="button" role="option" data-v="0.5">30 秒</button>
+                    <button type="button" role="option" data-v="1">1 分钟</button>
+                    <button type="button" role="option" data-v="2">2 分钟</button>
+                    <button type="button" role="option" data-v="3">3 分钟</button>
+                    <button type="button" role="option" data-v="5" aria-selected="true">5 分钟</button>
+                    <button type="button" role="option" data-v="10">10 分钟</button>
+                    <button type="button" role="option" data-v="15">15 分钟</button>
+                    <button type="button" role="option" data-v="30">30 分钟</button>
+                    <button type="button" role="option" data-v="60">60 分钟</button>
+                  </div>
+                </div>
+              </div>
+              <label class="switch-row">
+                <span class="row-text"><span class="row-title">定时关闭时段</span><span class="row-sub">该时段让出摄像头并暂停判定，支持跨午夜</span></span>
+                <input id="sw-quiet" type="checkbox" /><i class="sw"></i>
+              </label>
+              <div class="grow">
+                <span class="row-text"><span class="row-title">时段</span></span>
+                <div class="time-cell">
+                  <input id="quiet-start" type="time" value="22:00" aria-label="定时关闭开始时间" />
+                  <span class="time-sep">至</span>
+                  <input id="quiet-end" type="time" value="07:00" aria-label="定时关闭结束时间" />
+                </div>
+              </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+      <div class="panel-foot">纯本地运行 · 画面不落盘不上传</div>
+    </aside>
+    <!-- 窗口控制：两视图常驻（续修8——双视图曾把嵌在 cam-box 里的三键连坐隐藏） -->
+    <div id="win-controls">
+      <button id="btn-min" class="hud-btn" title="最小化到任务栏" aria-label="最小化">—</button>
+      <button id="btn-max" class="hud-btn" title="最大化 / 还原" aria-label="最大化或还原">□</button>
+      <button id="btn-close" class="hud-btn" title="收进右侧托盘（保护继续运行）" aria-label="收进托盘">×</button>
+    </div>
+  </div>
+  <script src="ui.js"></script>
+  <script src="detector.js"></script>
+</body>
+</html>

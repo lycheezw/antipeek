@@ -1,0 +1,20 @@
+{
+  "name": "antipeek",
+  "version": "1.0.2",
+  "description": "防窥卫士：来人即遮屏，纯本地离线，无网络请求",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "selftest": "electron . --selftest",
+    "dist": "electron-builder --win --config electron-builder.json"
+  },
+  "author": "lycheezw",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "dependencies": {
+    "onnxruntime-web": "^1.31.1"
+  }
+}

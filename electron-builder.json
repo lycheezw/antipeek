@@ -1,0 +1,31 @@
+{
+  "appId": "local.antipeek.guard",
+  "productName": "防窥卫士",
+  "asar": false,
+  "npmRebuild": false,
+  "directories": {
+    "output": "dist"
+  },
+  "files": [
+    "main.js",
+    "engine-core.js",
+    "engine-worker.js",
+    "package.json",
+    "renderer/**/*",
+    "assets/**/*",
+    "models/**/*",
+    "!node_modules/onnxruntime-web/dist/**",
+    "!node_modules/onnxruntime-web/lib/**",
+    "node_modules/onnxruntime-web/package.json",
+    "node_modules/onnxruntime-web/dist/ort.node.min.js",
+    "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+    "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm"
+  ],
+  "win": {
+    "target": [{ "target": "portable", "arch": ["x64"] }],
+    "icon": "assets/icon.ico"
+  },
+  "portable": {
+    "artifactName": "防窥卫士.exe"
+  }
+}
