@@ -1,0 +1,16 @@
+# 依赖与产物
+node_modules/
+dist/
+logs/
+
+# 历史诊断运行留下的字面量 %TEMP% 缓存目录（可整个删掉）
+%TEMP%/
+
+# 锁文件含本机镜像源 URL，不随仓库分发
+package-lock.json
+
+# 日志与运行产物
+*.log
+*.prev.log
+selftest-ut/
+*.tmp

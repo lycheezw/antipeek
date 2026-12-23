@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>提醒</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+    body.marquee #marquee { display: block; opacity: 1; transition: opacity .22s ease-out; }
+    body.marquee #marquee.fading { opacity: 0; transition: opacity .26s ease-out; }
+    #marquee { position: fixed; inset: 0; pointer-events: none; display: none; opacity: 0; }
+
+    /* ---------- 雪色主题（v1.0.4，按今日天气自动切换）：white=冰雪白 gold=晨光金 pink=樱粉 blue=雨夜蓝 ---------- */
+    :root { --flake: #f7fafd; --flake-glow: rgba(247,250,253,.5); --snowflake: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%2012V2.2M12%206.4L10.4%204.5M12%206.4L13.6%204.5M12%203.9L10.95%202.65M12%203.9L13.05%202.65%22%2F%3E%3Cpath%20d%3D%22M12%2012V2.2M12%206.4L10.4%204.5M12%206.4L13.6%204.5M12%203.9L10.95%202.65M12%203.9L13.05%202.65%22%20transform%3D%22rotate(60%2012%2012)%22%2F%3E%3Cpath%20d%3D%22M12%2012V2.2M12%206.4L10.4%204.5M12%206.4L13.6%204.5M12%203.9L10.95%202.65M12%203.9L13.05%202.65%22%20transform%3D%22rotate(120%2012%2012)%22%2F%3E%3Cpath%20d%3D%22M12%2012V2.2M12%206.4L10.4%204.5M12%206.4L13.6%204.5M12%203.9L10.95%202.65M12%203.9L13.05%202.65%22%20transform%3D%22rotate(180%2012%2012)%22%2F%3E%3Cpath%20d%3D%22M12%2012V2.2M12%206.4L10.4%204.5M12%206.4L13.6%204.5M12%203.9L10.95%202.65M12%203.9L13.05%202.65%22%20transform%3D%22rotate(240%2012%2012)%22%2F%3E%3Cpath%20d%3D%22M12%2012V2.2M12%206.4L10.4%204.5M12%206.4L13.6%204.5M12%203.9L10.95%202.65M12%203.9L13.05%202.65%22%20transform%3D%22rotate(300%2012%2012)%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.3%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E"); --snowflake2: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12%2012V2.4M12%205.2L10.5%203.4M12%205.2L13.5%203.4%22%2F%3E%3Cpath%20d%3D%22M12%2012V2.4M12%205.2L10.5%203.4M12%205.2L13.5%203.4%22%20transform%3D%22rotate(60%2012%2012)%22%2F%3E%3Cpath%20d%3D%22M12%2012V2.4M12%205.2L10.5%203.4M12%205.2L13.5%203.4%22%20transform%3D%22rotate(120%2012%2012)%22%2F%3E%3Cpath%20d%3D%22M12%2012V2.4M12%205.2L10.5%203.4M12%205.2L13.5%203.4%22%20transform%3D%22rotate(180%2012%2012)%22%2F%3E%3Cpath%20d%3D%22M12%2012V2.4M12%205.2L10.5%203.4M12%205.2L13.5%203.4%22%20transform%3D%22rotate(240%2012%2012)%22%2F%3E%3Cpath%20d%3D%22M12%2012V2.4M12%205.2L10.5%203.4M12%205.2L13.5%203.4%22%20transform%3D%22rotate(300%2012%2012)%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.6%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E"); }
+    body[data-theme="gold"]  { --flake: #ffe3a6; --flake-glow: rgba(255,227,166,.55); }
+    body[data-theme="pink"]  { --flake: #ffd3e3; --flake-glow: rgba(255,211,227,.55); }
+    body[data-theme="blue"]  { --flake: #bcd7ff; --flake-glow: rgba(188,215,255,.55); }
+
+    /* ---------- 落雪区：屏幕顶部 0~110px，雪花飘落、渐行渐淡（v1.8.8 用户定稿：
+       去积雪——不做雪冠不做落点，雪"渐渐消失那种落下"；不整屏，只顶部一隅） ---------- */
+    .snowfall { position: absolute; inset: 0 0 auto 0; height: 110px; overflow: hidden; z-index: 2; }
+    .flake { position: absolute; top: -14px; left: var(--x); animation: fall var(--d) linear infinite; animation-delay: var(--dl); will-change: transform, opacity; }
+    .flake i { display: block; width: var(--sz); height: var(--sz); background: var(--flake); opacity: var(--o);
+      -webkit-mask: var(--mk, var(--snowflake)) center / contain no-repeat; mask: var(--mk, var(--snowflake)) center / contain no-repeat;
+      filter: drop-shadow(0 0 2px var(--flake-glow)) drop-shadow(0 0 5px var(--flake-glow));
+      animation: sway var(--sd) ease-in-out infinite alternate; } /* 续修14：双雪花形随机 + 双 glow */
+    @keyframes fall { 0% { transform: translateY(0); opacity: 0; } 12% { opacity: 1; } 55% { opacity: var(--o); } 100% { transform: translateY(var(--fy)); opacity: 0; } }
+    @keyframes sway { from { transform: translateX(calc(var(--sw) * -1)) rotate(-30deg); } to { transform: translateX(var(--sw)) rotate(30deg); } }
+
+    /* ---------- 提示文字：无底条直接浮于屏幕顶部（v1.9.2 用户定稿"去掉深色底条"），
+       多层暗描边保证任何桌面背景下可读；雪花从文字后方飘过 ---------- */
+    .shelf { position: absolute; top: 14px; left: 0; right: 0; height: 30px; z-index: 3;
+      display: flex; align-items: center; justify-content: center; gap: 9px; }
+    .badge .pulse { width: 7px; height: 7px; border-radius: 50%; background: #ffb340; box-shadow: 0 0 6px rgba(255,179,64,.85); }
+    .badge .text { color: #f7fafd; font-size: 14px; font-weight: 700; letter-spacing: .04em; white-space: nowrap;
+      text-shadow: 0 0 3px rgba(10,14,24,.95), 0 0 9px rgba(10,14,24,.85), 0 1px 3px rgba(10,14,24,.9), 0 0 2px rgba(10,14,24,1); }
+
+    /* ---------- 触发雪帘（续修15）：用户嫌全屏随机撒雪乱/不好看——改成从顶部垂落到上半屏的雪帘，
+       与顶部常驻落雪同一套雪花+摆动语言，边落边溶（约 40~64vh 处融掉），叠加一层顶部主题色柔光呼吸 ---------- */
+    .veil { position: fixed; inset: 0; pointer-events: none; z-index: 1; opacity: 0;
+      background:
+        radial-gradient(120% 75% at 50% -10%, color-mix(in srgb, var(--flake) 30%, transparent) 0%, transparent 70%),
+        linear-gradient(180deg, color-mix(in srgb, var(--flake) 10%, transparent) 0%, transparent 40%); }
+    .veil.on { animation: veilbreathe 2.8s ease-out forwards; }
+    @keyframes veilbreathe { 0% { opacity: 0; } 16% { opacity: 1; } 100% { opacity: 0; } }
+    .burst { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+    .burst span { position: absolute; top: -14px; left: var(--x); display: block; opacity: 0;
+      animation: curtainfall var(--d) cubic-bezier(.22, .45, .5, 1) forwards; animation-delay: var(--dl); will-change: transform, opacity; }
+    .burst span i { display: block; width: var(--sz); height: var(--sz); background: var(--flake); opacity: var(--o);
+      -webkit-mask: var(--mk, var(--snowflake)) center / contain no-repeat; mask: var(--mk, var(--snowflake)) center / contain no-repeat;
+      filter: drop-shadow(0 0 2px var(--flake-glow)) drop-shadow(0 0 5px var(--flake-glow));
+      animation: sway var(--sd) ease-in-out infinite alternate; }
+    @keyframes curtainfall { 0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; } 10% { opacity: 1; }
+      55% { opacity: .85; } 100% { transform: translate3d(var(--dx), var(--fy), 0) rotate(var(--rot)); opacity: 0; } }
+
+    @media (prefers-reduced-motion: reduce) {
+      .snowfall { display: none; } /* 雪花动画退场：只剩信息栏 */
+      .burst { display: none; }
+      .veil { display: none; }
+    }
+  </style>
+</head>
+<body class="marquee">
+  <div id="marquee" aria-hidden="true">
+    <div class="veil" id="veil"></div>
+    <div class="snowfall" id="snowfall"></div>
+    <div class="burst" id="burst"></div>
+    <div class="shelf">
+      <div class="badge"><span class="pulse"></span><span class="text" id="reason"></span></div>
+    </div>
+  </div>
+  <script>
+    // 落雪提醒页（v1.8.8：去积雪雪冠——用户令"就雪落下来渐渐消失那种"；彩虹瀑布/毛玻璃均已下线）
+    const { ipcRenderer } = require('electron');
+    const REASONS = {
+      peeper: '有人正在朝向你的屏幕',
+      camera: '摄像头不可用 · 正在自动重连',
+      preview: '预览中 · 落雪提醒效果',
+    };
+    // 雪花：外层 fall（translateY+opacity 渐隐）内层 sway（translateX），两组 transform 各自独立元素=合成器友好；
+    // 负 delay 预铺雪场；信息栏（DOM 在后）盖住 0~44px 段，雪花从栏后飘出、越落越淡。
+    // 三档可见数：注视 <5s / 5~15s / >15s（v1.0.3 雪势增强）
+    const LEVEL_COUNTS = [110, 170, 230]; // 续修14：首档 66 仍太稀（用户：注视越来越强第一回合太少）
+    const flakes = [];
+    (function makeSnow() {
+      const box = document.getElementById('snowfall');
+      if (!box) return;
+      const N = 230, rand = (a, b) => a + Math.random() * (b - a);
+      for (let i = 0; i < N; i++) {
+        const f = document.createElement('span');
+        f.className = 'flake' + (i >= LEVEL_COUNTS[0] ? ' extra' : '');
+        f.style.cssText = '--mk:var(--snowflake' + (i % 2 ? '2' : '') + '); --x:' + rand(0, 100).toFixed(2) + '%; --sz:' + rand(8, 16).toFixed(1) + 'px; --o:'
+          + rand(.3, .9).toFixed(2) + '; --d:' + rand(3, 5.5).toFixed(2) + 's; --dl:' + (-rand(0, 5.5)).toFixed(2)
+          + 's; --fy:' + rand(55, 100).toFixed(0) + 'px; --sd:' + rand(2.2, 4.2).toFixed(2) + 's; --sw:' + rand(8, 18).toFixed(1) + 'px;';
+        f.innerHTML = '<i></i>';
+        if (i >= LEVEL_COUNTS[0]) f.style.display = 'none'; // 备用档雪花先隐藏
+        box.appendChild(f);
+        flakes.push(f);
+      }
+    })();
+    // 档位切换：base 44 片常显，第 1/2 档逐级放开备用片
+    ipcRenderer.on('shield-intensity', (_e, lv) => {
+      const n = LEVEL_COUNTS[Math.max(0, Math.min(2, lv | 0))] || LEVEL_COUNTS[0];
+      for (let i = 0; i < flakes.length; i++) flakes[i].style.display = i < n ? '' : 'none';
+    });
+    // 触发雪帘（续修15）：150 片雪花从顶部垂下到上半屏（42~64vh 处溶掉，不再整屏乱撒）+ 顶部柔光呼吸
+    let burstTimer = 0;
+    ipcRenderer.on('shield-burst', () => {
+      const box = document.getElementById('burst');
+      const veil = document.getElementById('veil');
+      if (!box) return;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      box.innerHTML = '';
+      const rand = (a, b) => a + Math.random() * (b - a);
+      const N = 150;
+      for (let i = 0; i < N; i++) {
+        const f = document.createElement('span');
+        f.style.cssText = '--mk:var(--snowflake' + (i % 2 ? '2' : '') + '); --x:' + rand(0, 100).toFixed(2) + '%; --sz:' + rand(8, 18).toFixed(1) + 'px; --o:'
+          + rand(.3, .85).toFixed(2) + '; --d:' + rand(3.2, 5.2).toFixed(2) + 's; --dl:' + rand(0, .85).toFixed(2) + 's;'
+          + ' --dx:' + rand(-28, 28).toFixed(0) + 'px; --fy:' + rand(42, 64).toFixed(0) + 'vh; --rot:' + rand(-45, 45).toFixed(0) + 'deg;'
+          + ' --sd:' + rand(2.2, 4.2).toFixed(2) + 's; --sw:' + rand(8, 18).toFixed(1) + 'px;';
+        f.innerHTML = '<i></i>';
+        box.appendChild(f);
+      }
+      if (veil) { veil.classList.remove('on'); void veil.offsetWidth; veil.classList.add('on'); }
+      clearTimeout(burstTimer);
+      burstTimer = setTimeout(() => { box.innerHTML = ''; if (veil) veil.classList.remove('on'); }, 6600);
+    });
+    // 雪色主题（v1.0.4）：white/gold/pink/blue
+    ipcRenderer.on('shield-theme', (_e, name) => {
+      document.body.dataset.theme = ['white', 'gold', 'pink', 'blue'].includes(name) ? name : 'white';
+    });
+    // 自定义提醒文字（v1.0.5：peeper 与 preview 都用自定义文字——预览时要能看见自己填的字；camera 保持功能文案）
+    let alertText = '';
+    let curReason = 'peeper';
+    function renderReason() {
+      const el = document.getElementById('reason');
+      if (!el) return;
+      const custom = alertText && (curReason === 'peeper' || curReason === 'preview');
+      el.textContent = custom ? alertText : (REASONS[curReason] || REASONS.peeper);
+    }
+    ipcRenderer.on('shield-config', (_e, cfg) => {
+      alertText = String((cfg && cfg.text) || '').trim();
+      renderReason();
+    });
+    ipcRenderer.on('shield-reason', (_e, r) => {
+      curReason = r;
+      renderReason();
+    });
+    ipcRenderer.on('shield-fade', (_e, fading) => {
+      const m = document.getElementById('marquee');
+      if (m) m.classList.toggle('fading', !!fading);
+    });
+  </script>
+</body>
+</html>

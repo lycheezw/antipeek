@@ -1,0 +1,448 @@
+/* 防窥卫士 — Apple HIG 风格：全屏预览 + 玻璃功能层 + 书页式设置面板
+   分层原则（Apple HIG › Materials）：摄像头画面=内容层（零遮挡零玻璃）；HUD/面板=功能层（玻璃材质）。
+   颜色按角色命名（token），一个颜色只表达一件事：蓝=可交互，绿/红/橙=状态语义（Apple HIG › Color）。
+   永久深色：媒体观看类应用允许只用深色外观（Apple HIG › Dark Mode）。 */
+:root {
+  /* 字阶（macOS 文本样式映射；正文默认 ≥13px、最小 ≥11px，不用细体） */
+  --fs-title: clamp(15px, round(nearest, 1.30vw, 1px), 34px);
+  --fs-head:  clamp(14px, round(nearest, 1.21vw, 1px), 32px);
+  --fs-body:  clamp(13px, round(nearest, 1.12vw, 1px), 30px);
+  --fs-foot:  clamp(11px, round(nearest, 0.95vw, 1px), 24px);
+  --fs-btn:   clamp(16px, round(nearest, 1.38vw, 1px), 36px);
+  --gap:      clamp(10px, round(nearest, 0.86vw, 1px), 22px);
+  --pad:      clamp(11px, round(nearest, 0.95vw, 1px), 24px);
+  --r-panel:  clamp(14px, round(nearest, 1.21vw, 1px), 32px);
+  --r-card:   clamp(12px, round(nearest, 1.03vw, 1px), 26px);
+  --r-ctl:    clamp(8px, round(nearest, 0.69vw, 1px), 18px);
+  --h-seg:    clamp(30px, round(nearest, 2.59vw, 1px), 64px);
+  --sw-w:     clamp(40px, round(nearest, 3.45vw, 1px), 88px);
+  --sw-h:     clamp(22px, round(nearest, 1.90vw, 1px), 48px);
+  --panel-w:  clamp(520px, round(nearest, 36vw, 1px), 640px);
+
+  /* 角色 token（深色外观） */
+  --label:     #f5f5f7;                /* 主文字 */
+  --label-2:   rgba(235,235,245,0.68); /* 次要文字（对面板/叠层填充底 ≥4.5:1） */
+  --accent:    #0a84ff;                /* 交互色：焦点环/选中描边（非文字承载） */
+  --accent-text: #4da6ff;              /* 深底上的蓝色文字（≥4.5:1） */
+  --accent-bg: #0071e3;                /* 实心主按钮底（白字 ≥4.5:1） */
+  --ok:        #30d158;                /* 保护中 / 开关开（Apple 绿） */
+  --warn:      #ff9f0a;                /* 挂起 / 异常 */
+  --danger:    #ff453a;                /* 已遮挡 */
+  --fill-1:    rgba(255,255,255,0.09); /* 控件中性底 */
+  --fill-2:    rgba(255,255,255,0.16); /* 控件 hover / 选中块 */
+  --hairline:  rgba(255,255,255,0.07); /* 分隔线 */
+  --glass-bg:  rgba(22,24,32,0.52);    /* HUD 玻璃（clear 变体，浮在视频上） */
+  --panel-bg:  rgb(20,22,30);    /* 设置面板（偏 clear 玻璃：浮在画面上让内容透出，
+                                          regular 材质：文字密集面板可读性第一，clear 只用于无文字装饰层（v1.5.5 用反了，用户打脸回退）） */
+}
+* { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+html, body { height: 100%; background: transparent; }
+body {
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  font-size: var(--fs-body);
+  color: var(--label);
+  overflow: hidden;
+}
+#app {
+  height: 100vh;
+  border-radius: var(--r-panel);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(16, 18, 24, 0.97);
+  position: relative;
+  overflow: hidden;
+}
+
+/* 键盘可达性：所有可交互元素有可见焦点环（accessibility.md › Full Keyboard Access） */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- 全屏预览：画面铺满窗口（内容层，发挥摄像头全部视野） ---------- */
+#cam-box {
+  position: absolute; inset: 0;
+  background: #0b0d12;
+}
+#cam-box video {
+  width: 100%; height: 100%;
+  object-fit: cover;   /* 任意窗口尺寸都铺满；画面比例≈窗口比例时即完整视野 */
+  transform: scaleX(-1);
+}
+/* v1.0.4：关闭摄像头画面开关时隐藏视频、显示占位（主界面不直出画面） */
+body.hide-cam #cam-box video { display: none; }
+body.hide-cam #cam-box { background: radial-gradient(120% 100% at 50% 0%, #1b2233 0%, #0b0d12 70%); }
+body.hide-cam .cam-off { display: none !important; }
+.cam-hidden {
+  position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+}
+body.hide-cam .cam-hidden { display: flex; }
+.hint-chip {
+  display: inline-block;
+  color: var(--label-2); font-size: var(--fs-body); letter-spacing: .02em;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+
+.cam-off {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* ---------- 悬浮 HUD：玻璃胶囊浮在画面上（功能层） ----------
+   视频可能很亮：顶部/底部各留暗色压层保证文字可读（materials.md › clear 变体加 dimming）。
+   控件一律中性单色，彩色只留给状态药丸和主按钮（color.md › Liquid Glass color）。 */
+#hud-top {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 3;
+  -webkit-app-region: drag;   /* 无边框窗口的拖拽区 */
+  display: flex; align-items: center;
+  gap: calc(var(--gap) * 0.8);
+  padding: calc(var(--pad) * 0.8) calc(var(--pad) * 1.2);
+  background: linear-gradient(180deg, rgba(8, 10, 16, 0.74) 0%, rgba(8, 10, 16, 0.30) 55%, rgba(8, 10, 16, 0.0) 100%);
+}
+.logo-dot {
+  width: clamp(11px, round(nearest, 0.95vw, 1px), 22px); height: clamp(11px, round(nearest, 0.95vw, 1px), 22px);
+  border-radius: 50%;
+  background: var(--accent);
+}
+.title { font-size: var(--fs-title); font-weight: 600; letter-spacing: 0.02em; text-shadow: 0 1px 8px rgba(4,8,16,.6); }
+/* 续修14：保护界面统一「无框文字层」——所有按钮/状态/信息同字号同色，只有 hover 才出现淡底 */
+.hud-btn {
+  -webkit-app-region: no-drag;
+  height: clamp(28px, round(nearest, 2.42vw, 1px), 50px);   /* 桌面控件最小 28×28（accessibility.md） */
+  padding: 0 calc(var(--pad) * 0.8);
+  border: none;
+  border-radius: clamp(8px, round(nearest, 0.69vw, 1px), 14px);
+  background: transparent;
+  color: var(--label); font-size: var(--fs-foot); cursor: pointer; font-family: inherit;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 10px rgba(0, 0, 0, 0.6);
+  transition: background .15s ease-out, color .15s ease-out;
+}
+.hud-btn:hover { background: rgba(255, 255, 255, 0.12); }
+.hud-btn.primary { font-weight: 600; }
+.hud-btn.primary:hover { background: rgba(255, 69, 58, 0.22); }
+.hud-btn.primary:active { transform: scale(0.97); }
+.pill {
+  -webkit-app-region: no-drag;
+  margin-left: auto;
+  display: inline-flex; align-items: center; gap: clamp(5px, round(nearest, 0.43vw, 1px), 8px);
+  font-size: var(--fs-foot); color: var(--label-2);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 10px rgba(0, 0, 0, 0.6);
+}
+/* 续修14：状态 = 色点 + 文字（不再用彩色胶囊框） */
+.pill::before { content: ""; width: clamp(6px, round(nearest, 0.43vw, 1px), 10px); height: clamp(6px, round(nearest, 0.43vw, 1px), 10px); border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; flex: none; }
+.pill.off      { color: var(--label-2); }
+.pill.on       { color: var(--ok); }
+.pill.shield   { color: var(--danger); }
+.pill.warn     { color: var(--warn); }
+
+#hud-bottom {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: calc(var(--gap) * 0.8);
+  padding: calc(var(--pad) * 0.8) calc(var(--pad) * 1.2);
+  background: linear-gradient(0deg, rgba(8, 10, 16, 0.74) 0%, rgba(8, 10, 16, 0.30) 55%, rgba(8, 10, 16, 0.0) 100%);
+} /* 续修13：停止保护搬到顶栏后，底栏只剩左右两组信息 */
+#hud-left { display: flex; align-items: center; gap: calc(var(--gap) * 0.8); justify-self: start; min-width: 0; }
+.meta-pill {
+  font-size: var(--fs-foot); color: var(--label-2);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 10px rgba(0, 0, 0, 0.6);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; /* 极限宽度下静默截断不溢出（UI 审🟡10） */
+}
+#hud-bottom > #meta-faces { justify-self: end; }
+/* 主操作：全界面唯一彩色填充控件（color.md › 不给多个控件上色） */
+.big-btn {
+  height: clamp(38px, round(nearest, 2.59vw, 1px), 62px);
+  min-width: clamp(150px, round(nearest, 12vw, 1px), 240px);
+  border: none; border-radius: 999px;
+  font-size: var(--fs-btn); font-weight: 600; letter-spacing: 0.08em; color: #fff;
+  cursor: pointer;
+  background: var(--accent-bg);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+  transition: transform .15s ease-out, filter .18s ease-out;
+}
+.big-btn:hover { filter: brightness(1.1); }
+/* 保护中（停止保护）：与"开启保护"同一颗蓝色主按钮——底栏视觉恒定（UI 反馈 2026-12-11：
+   玻璃白条在亮画面上发白突兀；停止是主操作，恒蓝比变色更稳） */
+.big-btn.off { background: var(--accent-bg); color: #fff; }
+.big-btn:active { transform: scale(0.97); }
+
+/* ---------- 设置面板：像书页一样从右侧翻出（默认收起；签名动效） ---------- */
+#settings-panel {
+  position: absolute; inset: 0; z-index: 4;
+  width: 100%;
+  padding: calc(var(--pad) * 1.1) calc(var(--pad) * 1.25);
+  display: flex; flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s ease-out;
+  background: var(--panel-bg);
+}
+#settings-panel::-webkit-scrollbar { width: 0; }
+#settings-panel.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* 减动效（accessibility.md › Reduce Motion）：书页翻动退化为淡入淡出 */
+@media (prefers-reduced-motion: reduce) {
+  #settings-panel { transition: opacity .2s ease-out; transform: none; }
+  #settings-panel.open { transform: none; }
+  .big-btn { transition: none; }
+  .big-btn:active { transform: none; }
+}
+.panel-head {
+  display: flex; align-items: center; justify-content: space-between;
+  -webkit-app-region: drag; /* v1.0.2：设置面板默认打开时，头部仍是窗口拖拽区（按钮 .hud-btn 自带 no-drag） */
+  flex: none;
+}
+/* v1.0.1：设置面板打开时停用顶部拖拽区 —— Electron 的 -webkit-app-region: drag 会把面板上方
+   的鼠标命中判给 HTCAPTION（WM_NCHITTEST=2 实测），右上角 × 变不了手且点不到。 */
+body.panel-open #hud-top { -webkit-app-region: no-drag; }
+#win-controls { position: absolute; top: 0; right: 0; z-index: 6; display: flex; align-items: center; -webkit-app-region: no-drag; padding: calc(var(--pad) * 0.8) calc(var(--pad) * 1.2); gap: 2px; } /* 续修8：窗口三键两视图常驻 */
+body.view-cam #hud-top { padding-right: calc(var(--pad) * 1.2 + 184px); } /* 续修8：右簇（状态药丸+设置键）让位常驻窗口三键 */
+#settings-panel { -webkit-app-region: drag; } /* v1.0.2 续修3：面板整体可拖，控件单独排除 */
+/* v1.0.2 续修4：双视图——设置页（默认主界面）/ 摄像头页（开关打开才进） */
+body.view-cam #settings-panel { visibility: hidden; opacity: 0; pointer-events: none; transition: none; }
+body:not(.view-cam) #cam-box,
+body:not(.view-cam) #hud-bottom { visibility: hidden; opacity: 0; pointer-events: none; }
+body:not(.view-cam) #btn-settings { display: none; } /* 设置页里不需要再进设置 */
+/* ---------- 设置面板内容：macOS 系统设置式分组内嵌列表（续修9，一屏免滚动） ---------- */
+#settings-panel { -webkit-app-region: drag; } /* 面板整体可拖，组框/控件单独排除 */
+.panel-grid {
+  flex: 1; min-height: 0; width: 100%;
+  display: flex; flex-direction: column; justify-content: center; /* 不足一屏时垂直居中 */
+}
+/* 续修12：两列 = 3 行 × 2 列网格——左右同排的组强制等高，组头/组框/底边全部对齐 */
+.cols { display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; gap: clamp(13px, round(nearest, 1.12vw, 1px), 26px) clamp(12px, round(nearest, 1.03vw, 1px), 26px); width: 100%; }
+.col { display: contents; }
+.cols > .col:first-child > .group:nth-of-type(1) { grid-area: 1 / 1; }
+.cols > .col:first-child > .group:nth-of-type(2) { grid-area: 2 / 1; }
+.cols > .col:first-child > .group:nth-of-type(3) { grid-area: 3 / 1; }
+.cols > .col:last-child > .group:nth-of-type(1) { grid-area: 1 / 2; }
+.cols > .col:last-child > .group:nth-of-type(2) { grid-area: 2 / 2; }
+.cols > .col:last-child > .group:nth-of-type(3) { grid-area: 3 / 2; }
+.group { display: flex; flex-direction: column; min-width: 0; }
+.panel-title { font-size: clamp(15px, round(nearest, 1.30vw, 1px), 34px); font-weight: 600; color: var(--label); }
+.group-head { display: flex; align-items: center; justify-content: space-between; min-height: clamp(24px, round(nearest, 2.05vw, 1px), 44px); margin: 0 2px clamp(5px, round(nearest, 0.43vw, 1px), 10px); -webkit-app-region: no-drag; }
+.group-label { font-size: var(--fs-foot); font-weight: 600; letter-spacing: 0.05em; color: var(--label-2); }
+.group-box {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--hairline);
+  border-radius: clamp(10px, round(nearest, 0.86vw, 1px), 20px);
+  padding: 0 clamp(12px, round(nearest, 1.03vw, 1px), 24px);
+  -webkit-app-region: no-drag;
+  flex: 1; display: flex; flex-direction: column; /* 续修12：等高拉伸，行在框内均分 */
+}
+.group-box > .grow, .group-box > .switch-row { flex: 1 1 auto; }
+.group-box > * + * { border-top: 1px solid var(--hairline); } /* 组内发丝分隔 */
+.grow { display: flex; align-items: center; justify-content: space-between; gap: clamp(12px, round(nearest, 1.03vw, 1px), 22px); padding: clamp(8px, round(nearest, 0.69vw, 1px), 16px) 0; }
+.row-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.row-title { font-size: var(--fs-body); color: var(--label); line-height: 1.3; }
+.row-sub { font-size: var(--fs-foot); color: var(--label-2); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* 续修12：单行——行高统一，两列才齐 */
+#weather-status[data-state="ok"] { color: var(--ok); }
+#weather-status[data-state="error"] { color: var(--warn); }
+label.switch-row:hover { background: rgba(255, 255, 255, 0.025); } /* 指针反馈 */
+.grow .seg { flex: none; }
+.seg-sm button { flex: none; padding: 0 clamp(12px, round(nearest, 1.03vw, 1px), 22px); height: clamp(26px, round(nearest, 2.24vw, 1px), 48px); font-size: clamp(12px, round(nearest, 1.03vw, 1px), 22px); white-space: nowrap; }
+.grow .text-input { flex: 0 1 clamp(220px, round(nearest, 25.9vw, 1px), 520px); }
+.grow .popup { flex: 0 0 clamp(168px, round(nearest, 14.5vw, 1px), 300px); }
+.slider-cell { display: flex; align-items: center; gap: clamp(8px, round(nearest, 0.69vw, 1px), 14px); flex: none; }
+.slider-cell input[type="range"] { width: clamp(130px, round(nearest, 11.2vw, 1px), 240px); margin-top: 0; }
+.time-cell { display: flex; align-items: center; gap: clamp(6px, round(nearest, 0.52vw, 1px), 10px); flex: none; }
+.time-cell input[type="time"] {
+  width: clamp(92px, round(nearest, 7.93vw, 1px), 170px); height: clamp(28px, round(nearest, 2.41vw, 1px), 50px);
+  border: none; border-radius: var(--r-ctl);
+  background: var(--fill-1); color: var(--label);
+  font-family: inherit; font-size: var(--fs-foot);
+  text-align: center; outline: none; padding: 0 4px;
+}
+.time-cell input[type="time"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.time-cell input[type="time"]::-webkit-calendar-picker-indicator { filter: invert(.8); cursor: pointer; }
+.time-cell .time-sep { font-size: var(--fs-foot); color: var(--label-2); }
+.grow .site-link { font-size: var(--fs-foot); flex: none; }
+.grow .mini-btn { flex: none; }
+.panel-foot {
+  flex: none; text-align: center;
+  font-size: var(--fs-foot); color: var(--label-2);
+  padding: clamp(8px, round(nearest, 0.69vw, 1px), 16px) 0 0;
+}
+/* 检查更新横幅（v1.9.7）：on=有新版（强调）、warn=检查失败 */
+.update-banner { margin-top: 8px; padding: 10px 12px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08); }
+.update-banner.on { background: rgba(48, 209, 88, 0.12); border-color: rgba(48, 209, 88, 0.35); }
+.update-banner.warn { background: rgba(255, 159, 10, 0.10); border-color: rgba(255, 159, 10, 0.30); }
+.update-line { font-size: var(--fs-body); font-weight: 700; color: var(--label); }
+.update-banner.on .update-line { color: #30d158; }
+.update-banner.warn .update-line { color: #ff9f0a; }
+.update-notes { margin: 6px 0 8px; font: inherit; font-size: var(--fs-foot); color: var(--label-2);
+  white-space: pre-wrap; word-break: break-word; max-height: 130px; overflow: auto; }
+.mini-btn.go { background: rgba(48, 209, 88, 0.22); }
+.mini-btn.go:hover { background: rgba(48, 209, 88, 0.34); }
+/* 文本输入框（v1.0.3 提醒文字自定义） */
+.text-input {
+  flex: 1; min-width: 0; height: clamp(30px, round(nearest, 2.59vw, 1px), 56px);
+  padding: 0 calc(var(--pad) * 0.7);
+  border: 1px solid var(--hairline); border-radius: var(--r-ctl);
+  background: rgba(255, 255, 255, 0.06); color: var(--label);
+  font: inherit; font-size: var(--fs-foot);
+  outline: none; transition: border-color .18s ease-out;
+}
+.text-input::placeholder { color: rgba(235, 235, 245, 0.35); }
+.text-input:focus { border-color: var(--accent); }
+
+/* 官网链接（v1.9.8） */
+.site-link { color: var(--accent-text); text-decoration: none; }
+.site-link:hover { text-decoration: underline; }
+
+/* 设置按钮红点（有新版时） */
+.hud-btn.dot { position: relative; }
+.hud-btn.dot::after { content: ""; position: absolute; top: 2px; right: 2px; width: 7px; height: 7px;
+  border-radius: 50%; background: #ff453a; box-shadow: 0 0 0 2px rgba(0,0,0,0.35); }
+
+/* ---------- 分段选择（macOS 风格：中性轨道，选中块浮起，不上色） ---------- */
+.seg {
+  display: flex; background: rgba(120, 120, 128, 0.24); /* macOS 深色分段轨道原生填充 */
+  border-radius: var(--r-ctl); padding: clamp(3px, round(nearest, 0.26vw, 1px), 5px); gap: clamp(3px, round(nearest, 0.26vw, 1px), 5px);
+}
+.seg button {
+  flex: 1; height: var(--h-seg); border: none; border-radius: calc(var(--r-ctl) - 2px);
+  background: transparent; color: var(--label-2); font-size: var(--fs-body); cursor: pointer;
+  font-family: inherit; transition: background .18s ease-out;
+}
+.seg button:hover { background: rgba(255, 255, 255, 0.06); color: var(--label); }
+.seg button.active {
+  background: var(--fill-2);
+  color: var(--label); font-weight: 600;
+}
+
+/* ---------- 滑条（macOS 风格：白旋钮 + 中性轨道） ---------- */
+.row { display: flex; justify-content: space-between; align-items: baseline; }
+.row-right { display: flex; align-items: center; gap: 8px; }
+.val { font-size: var(--fs-body); color: var(--accent-text); }
+.mini-btn {
+  border: none; border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text);
+  font-size: var(--fs-foot); padding: clamp(4px, round(nearest, 0.34vw, 1px), 8px) clamp(12px, round(nearest, 1.03vw, 1px), 22px); cursor: pointer; font-family: inherit;
+  transition: background .18s ease-out;
+}
+.mini-btn:hover { background: rgba(10, 132, 255, 0.28); }
+input[type="range"] {
+  -webkit-appearance: none; width: 100%;
+  height: clamp(4px, round(nearest, 0.32vw, 1px), 8px); margin-top: calc(var(--gap) * 0.9);
+  border-radius: 3px; background: rgba(255,255,255,.14); outline: none;
+}
+input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: clamp(16px, round(nearest, 1.40vw, 1px), 30px); height: clamp(16px, round(nearest, 1.40vw, 1px), 30px);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); cursor: pointer;
+}
+
+/* ---------- 定时关闭：时间输入行 ---------- */
+.time-row {
+  display: flex; align-items: center;
+  gap: calc(var(--gap) * 0.8);
+  margin-top: calc(var(--gap) * 0.8);
+}
+.time-row input[type="time"] {
+  flex: 1; min-width: 0;
+  height: var(--h-seg);
+  border: none; border-radius: var(--r-ctl);
+  background: var(--fill-1);
+  color: var(--label);
+  font-family: inherit; font-size: var(--fs-body);
+  text-align: center; outline: none;
+  padding: 0 calc(var(--pad) * 0.5);
+}
+.time-row input[type="time"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.time-row input[type="time"]::-webkit-calendar-picker-indicator { filter: invert(.8); cursor: pointer; }
+.time-sep { font-size: var(--fs-foot); color: var(--label-2); flex: none; }
+.time-row > span { font-size: var(--fs-foot); color: var(--label-2); flex: none; }
+
+/* ---------- 自绘弹出菜单（原生 <select> 会弹 Windows 浅色系统菜单，破坏深色玻璃质感） ---------- */
+.popup { position: relative; flex: 1; min-width: 0; }
+.popup-btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; height: var(--h-seg);
+  border: none; border-radius: var(--r-ctl);
+  background: var(--fill-1); color: var(--label);
+  font-family: inherit; font-size: var(--fs-body); font-weight: 500;
+  cursor: pointer; outline: none;
+  transition: background .15s ease;
+}
+.popup-btn:hover:not(:disabled) { background: var(--fill-2, rgba(255,255,255,0.16)); }
+.popup-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.popup-btn:disabled { opacity: .45; cursor: default; }
+.popup-chev { flex: none; opacity: .7; transition: transform .2s ease; }
+.popup.open .popup-chev { transform: rotate(180deg); }
+.popup-menu {
+  position: absolute; z-index: 20;
+  left: 0; right: 0; top: calc(100% + 6px);
+  max-height: 340px; overflow-y: auto; /* 10 档一次全露（约 326px），窗口再矮才滚动 */
+  padding: 5px;
+  border-radius: 12px;
+  background: rgba(30, 32, 40, 0.96);
+  backdrop-filter: blur(30px) saturate(160%);
+  -webkit-backdrop-filter: blur(30px) saturate(160%);
+  border: 1px solid var(--hairline);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(255, 255, 255, 0.06) inset;
+  transform-origin: top center;
+  animation: popup-in .16s cubic-bezier(.2, 1, .35, 1);
+}
+/* 靠近面板底部时向上翻，避免被面板 overflow 裁掉 */
+.popup.up .popup-menu { top: auto; bottom: calc(100% + 6px); transform-origin: bottom center; animation-name: popup-in-up; }
+@keyframes popup-in { from { opacity: 0; transform: scale(.97) translateY(-3px); } to { opacity: 1; transform: none; } }
+@keyframes popup-in-up { from { opacity: 0; transform: scale(.97) translateY(3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .popup-menu { animation: none; } }
+.popup-menu::-webkit-scrollbar { width: 6px; }
+.popup-menu::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 3px; }
+.popup-menu button {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; padding: 7px 10px;
+  border: none; border-radius: 7px;
+  background: none; color: var(--label);
+  font-family: inherit; font-size: var(--fs-body); text-align: left;
+  cursor: pointer; outline: none;
+}
+.popup-menu button:hover, .popup-menu button:focus-visible { background: rgba(255, 255, 255, 0.10); }
+.popup-menu button[aria-selected="true"] { color: var(--accent-text); font-weight: 600; }
+.popup-menu button[aria-selected="true"]::after { content: "✓"; font-size: 12px; color: var(--accent-text); }
+
+/* ---------- 开关（iOS/macOS 语义：开=系统绿，唯一上色的状态控件） ---------- */
+.switch-row {
+  display: flex; justify-content: space-between; align-items: center; gap: clamp(12px, round(nearest, 1.03vw, 1px), 22px);
+  padding: clamp(8px, round(nearest, 0.69vw, 1px), 16px) 0; font-size: var(--fs-body); color: var(--label);
+  cursor: pointer; line-height: 1.45;
+}
+/* 真实 checkbox 视觉隐藏但保留在焦点/无障碍树里（display:none 会让开关对键盘和读屏彻底消失） */
+.switch-row input {
+  position: absolute; width: 1px; height: 1px;
+  clip-path: inset(50%); opacity: 0;
+}
+/* 读屏专用 live region：视觉隐藏 */
+.sr-only {
+  position: absolute; width: 1px; height: 1px;
+  clip-path: inset(50%); overflow: hidden;
+}
+.sw {
+  position: relative; width: var(--sw-w); height: var(--sw-h); flex: none;
+  border-radius: calc(var(--sw-h) / 2); background: rgba(120, 120, 128, 0.32); transition: background .2s ease-out;
+}
+.sw::after {
+  content: ""; position: absolute; top: calc(var(--sw-h) * 0.135); left: calc(var(--sw-h) * 0.135);
+  width: calc(var(--sw-h) * 0.73); height: calc(var(--sw-h) * 0.73);
+  border-radius: 50%; background: #fff; transition: left .2s ease-out;
+}
+.switch-row input:checked + .sw { background: var(--ok); }
+.switch-row input:checked + .sw::after { left: calc(var(--sw-w) - var(--sw-h) + var(--sw-h) * 0.135); }
+.switch-row input:focus-visible + .sw { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 减透明度/增对比度（HIG liquid-glass review checklist 第 5 条）：玻璃换不透明深色 */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #app { background: #101218; border-color: rgba(255,255,255,0.2); }
+  .hud-btn, .pill, .meta-pill { background: #1a1d26; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  #settings-panel { background: #15171f; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .group-box { background: rgba(255,255,255,0.08); }
+}
+
+/* 续修10：设置面板随窗口放大（上面全部 clamp(vw) 已实现） */
+#settings-panel { padding-top: clamp(6px, round(nearest, 0.52vw, 1px), 14px); padding-bottom: clamp(6px, round(nearest, 0.52vw, 1px), 14px); }
